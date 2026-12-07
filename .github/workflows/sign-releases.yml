@@ -1,0 +1,64 @@
+# Signs every file attached to a release with Sigstore (keyless, through this workflow's GitHub identity) and attaches
+# a FILE.sigstore.json bundle next to it. Runs when a release is published, from a release workflow, or by hand for
+# the given tags (the last five releases when none are given). Files that already have a bundle are skipped.
+#
+# To check a download:
+#   cosign verify-blob FILE --bundle FILE.sigstore.json \
+#     --certificate-identity-regexp '^https://github.com/Bouliw/earshot/' \
+#     --certificate-oidc-issuer https://token.actions.githubusercontent.com
+name: Sign releases
+
+on:
+  release:
+    types: [published]
+  workflow_call:
+    inputs:
+      tags:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      tags:
+        description: Release tags to sign, separated by spaces (empty for the last five releases)
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  sign:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write  # attach the bundles to the release
+      id-token: write  # keyless signing with Sigstore
+    steps:
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
+      - name: Sign the release files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAGS: ${{ github.event.release.tag_name || inputs.tags }}
+        run: |
+          set -euo pipefail
+          if [ -z "$TAGS" ]; then
+            TAGS=$(gh release list --exclude-drafts --limit 5 --json tagName --jq '.[].tagName')
+          fi
+          for tag in $TAGS; do
+            dir="$RUNNER_TEMP/release-$tag"
+            mkdir -p "$dir"
+            names=$(gh release view "$tag" --json assets --jq '.assets[].name')
+            while IFS= read -r name; do
+              [ -n "$name" ] || continue
+              case "$name" in *.sigstore.json) continue ;; esac
+              if grep -qxF "$name.sigstore.json" <<< "$names"; then
+                echo "$tag/$name: already signed"
+                continue
+              fi
+              gh release download "$tag" --pattern "$name" --dir "$dir" --clobber
+              cosign sign-blob --yes --bundle "$dir/$name.sigstore.json" "$dir/$name"
+              gh release upload "$tag" "$dir/$name.sigstore.json"
+              echo "$tag/$name: signed"
+            done <<< "$names"
+          done
