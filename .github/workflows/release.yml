@@ -9,11 +9,13 @@ on:
     tags: ["v*"]
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   dmg:
     runs-on: macos-26
+    permissions:
+      contents: write  # create the release
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -49,6 +51,8 @@ jobs:
   windows-assets:
     needs: windows
     runs-on: ubuntu-latest
+    permissions:
+      contents: write  # attach the zips
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -67,3 +71,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$GITHUB_REF_NAME" dist/Earshot-Windows-x64.zip dist/Earshot-Windows-arm64.zip --repo "$GITHUB_REPOSITORY"
+
+  # Signs the DMG and the two zips with Sigstore once they are all attached.
+  sign:
+    needs: windows-assets
+    permissions:
+      contents: write
+      id-token: write
+    uses: ./.github/workflows/sign-releases.yml
+    with:
+      tags: ${{ github.ref_name }}
