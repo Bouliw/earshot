@@ -31,6 +31,10 @@ jobs:
             runner: windows-11-arm
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
+    permissions:
+      contents: read
+      attestations: write  # build provenance of the zip, for a release only
+      id-token: write
     defaults:
       run:
         shell: pwsh
@@ -155,8 +159,22 @@ jobs:
           if-no-files-found: ignore
       - name: Zip
         run: Compress-Archive -Path out/Earshot -DestinationPath Earshot-Windows-${{ matrix.arch }}.zip
+      - name: Build provenance of the zip
+        # Only for a release (the release workflow runs on a version tag); other runs only check the build.
+        if: startsWith(github.ref, 'refs/tags/v')
+        id: provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
+        with:
+          subject-path: Earshot-Windows-${{ matrix.arch }}.zip
+      - name: Keep the provenance next to the zip
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          PROVENANCE: ${{ steps.provenance.outputs.bundle-path }}
+        run: Copy-Item $env:PROVENANCE Earshot-Windows-${{ matrix.arch }}.zip.intoto.jsonl
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: Earshot-Windows-${{ matrix.arch }}
-          path: Earshot-Windows-${{ matrix.arch }}.zip
+          path: |
+            Earshot-Windows-${{ matrix.arch }}.zip
+            Earshot-Windows-${{ matrix.arch }}.zip.intoto.jsonl
           if-no-files-found: error
