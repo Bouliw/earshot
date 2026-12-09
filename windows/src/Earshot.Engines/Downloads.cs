@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Earshot.Core;
 
 namespace Earshot.Engines;
@@ -22,6 +23,7 @@ public static class ModelDownloader
             if (ModelCatalog.IsReady(model, folder)) return path;
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             var part = path + ".part";
+            using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             using (var response = await Http.GetAsync(model.Url, HttpCompletionOption.ResponseHeadersRead, cancel))
             {
                 response.EnsureSuccessStatusCode();
@@ -35,6 +37,7 @@ public static class ModelDownloader
                 while ((read = await input.ReadAsync(buffer, cancel)) > 0)
                 {
                     await output.WriteAsync(buffer.AsMemory(0, read), cancel);
+                    sha.AppendData(buffer, 0, read);
                     done += read;
                     if (DateTime.UtcNow - lastReport > TimeSpan.FromMilliseconds(250)) { lastReport = DateTime.UtcNow; progress?.Invoke(done, total); }
                 }
@@ -45,6 +48,11 @@ public static class ModelDownloader
             {
                 File.Delete(part);
                 throw new IOException($"{model.FileName}: got {size} bytes, expected {model.Bytes}");
+            }
+            if (model.Sha256 is { } expected && Convert.ToHexString(sha.GetHashAndReset()).ToLowerInvariant() != expected)
+            {
+                File.Delete(part);
+                throw new IOException($"{model.FileName}: the file served is not the one Earshot expects (SHA-256)");
             }
             File.Move(part, path, overwrite: true);
             return path;

@@ -224,6 +224,32 @@ public static class Summary
     }
 
     /// <summary>Two lines saying mostly the same thing (most of the shorter one's words are in the other).</summary>
+    /// <summary>The notes of several blocks put together without the model, when it could not merge them: items are
+    /// taken from each block in turn, so the lists cut to length later still cover the whole call.</summary>
+    public static CallNotes Combine(IReadOnlyList<CallNotes> notes)
+    {
+        static List<string> Interleave(List<List<string>> lists)
+        {
+            var output = new List<string>();
+            var longest = lists.Count == 0 ? 0 : lists.Max(l => l.Count);
+            for (var i = 0; i < longest; i++)
+                foreach (var list in lists)
+                {
+                    if (i >= list.Count) continue;
+                    var item = list[i];
+                    if (!output.Any(o => Similar(o, item))) output.Add(item);
+                }
+            return output;
+        }
+        return new CallNotes
+        {
+            Overview = string.Join(" ", notes.Select(n => n.Overview).Where(o => o.Length > 0)),
+            Points = Interleave(notes.Select(n => n.Points).ToList()),
+            Decisions = Interleave(notes.Select(n => n.Decisions).ToList()),
+            Actions = Interleave(notes.Select(n => n.Actions).ToList()),
+        };
+    }
+
     public static bool Similar(string a, string b)
     {
         static HashSet<string> W(string s) => Regex.Split(s.ToLowerInvariant(), @"[^\p{L}]+").Where(w => w.Length > 3).ToHashSet();
@@ -287,7 +313,7 @@ public static class Summary
                 else
                 {
                     var answer = model.Ask(instructions, MergePrompt(record.Title, batch, language), 900, cancel);
-                    merged.Add(answer != null && Parse(answer) is { IsEmpty: false } n ? n : batch[0]);
+                    merged.Add(answer != null && Parse(answer) is { IsEmpty: false } n ? n : Combine(batch));  // every block keeps its place
                 }
                 batch = new List<CallNotes>();
             }
@@ -298,7 +324,7 @@ public static class Summary
                 batch.Add(n);
             }
             MergeBatch();
-            if (merged.Count >= notes.Count) { notes = merged.Take(1).ToList(); break; }
+            if (merged.Count >= notes.Count) { notes = new List<CallNotes> { Combine(merged) }; break; }
             notes = merged;
         }
         progress(1);

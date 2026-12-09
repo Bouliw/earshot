@@ -140,6 +140,9 @@ public sealed class AudioAndVoiceTests
         var all = ModelCatalog.Whisper.Concat(new[] { ModelCatalog.VoiceActivity, ModelCatalog.Segmentation, ModelCatalog.Embedding }).ToList();
         Assert.All(all, m => Assert.StartsWith("https://", m.Url));
         Assert.All(all, m => Assert.True(m.Bytes > 100_000));
+        Assert.All(all.Where(m => m.Sha256 is not null), m => Assert.Matches("^[0-9a-f]{64}$", m.Sha256!));
+        Assert.NotNull(ModelCatalog.VoiceActivity.Sha256);
+        Assert.NotNull(ModelCatalog.Embedding.Sha256);
         Assert.Equal(all.Count, all.Select(m => m.FileName).Distinct().Count());
         Assert.Equal("ggml-large-v3-turbo.bin", ModelCatalog.WhisperModel(null).FileName);
         Assert.Equal("ggml-small.bin", ModelCatalog.WhisperModel("small").FileName);

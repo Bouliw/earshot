@@ -1,8 +1,10 @@
 namespace Earshot.Core;
 
 /// <summary>A model file Earshot downloads the first time it needs it. <see cref="Bytes"/> is the exact size served,
-/// checked once the download ends so a cut connection never leaves a broken model behind.</summary>
-public sealed record ModelFile(string Id, string Label, string FileName, string Url, long Bytes)
+/// checked once the download ends so a cut connection never leaves a broken model behind. <see cref="Sha256"/>, when
+/// set, is the file's SHA-256 in lowercase hex, checked too: a file swapped on the server is refused before native
+/// code reads it.</summary>
+public sealed record ModelFile(string Id, string Label, string FileName, string Url, long Bytes, string? Sha256 = null)
 {
     public string SizeText => Bytes >= 1_000_000_000 ? $"{Bytes / 1e9:0.0} GB" : $"{Math.Max(1, Bytes / 1_000_000)} MB";
 }
@@ -31,7 +33,8 @@ public static class ModelCatalog
 
     /// <summary>Silero's voice activity model, in the ONNX form sherpa-onnx runs.</summary>
     public static readonly ModelFile VoiceActivity = new("silero-vad", "Silero VAD", "silero_vad.onnx",
-        "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx", 643_854);
+        "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx", 643_854,
+        "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6");
 
     /// <summary>pyannote's speaker segmentation 3.0, exported for sherpa-onnx.</summary>
     public static readonly ModelFile Segmentation = new("pyannote-segmentation", "pyannote segmentation 3.0", "pyannote-segmentation-3-0.onnx",
@@ -39,7 +42,8 @@ public static class ModelCatalog
 
     /// <summary>Speaker embeddings (3D-Speaker ERes2Net), which tell one voice from another.</summary>
     public static readonly ModelFile Embedding = new("speaker-embedding", "3D-Speaker ERes2Net", "3dspeaker_speech_eres2net_base_sv_zh-cn_3dspeaker_16k.onnx",
-        "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_eres2net_base_sv_zh-cn_3dspeaker_16k.onnx", 39_593_761);
+        "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_eres2net_base_sv_zh-cn_3dspeaker_16k.onnx", 39_593_762,
+        "f1ee61be04000b50392a63442e5dd9feaea7e81dddd494d3647cf1c3d88a1498");
 
     const string QwenBase = "https://huggingface.co/Qwen/";
 

@@ -4,6 +4,18 @@ import Testing
 
 /// Sessions on disk: what recording writes and the Library reads back.
 @Suite struct SessionStoreTests {
+    /// A calendar title comes from whoever sent the invitation: the folder stays inside the library and can be created.
+    @Test func folderNamesFromCalendarTitlesStayInsideTheLibrary() {
+        #expect(SessionStore.safeName("..") == "Call")
+        #expect(SessionStore.safeName(".") == "Call")
+        #expect(SessionStore.safeName(".hidden") == "hidden")
+        #expect(SessionStore.safeName("Team / sync: weekly") == "Team - sync- weekly")
+        #expect(SessionStore.safeName("  ") == "Call")
+        #expect(SessionStore.safeName(String(repeating: "é", count: 300)).utf8.count <= 200)
+        let base = URL(filePath: "/tmp/Earshot-names")
+        #expect(SessionStore.newFolder(base: base, group: "..").path.hasPrefix(base.path + "/Call/"))
+    }
+
     /// Saves `record` the way a recording does, in <base>/<group>/<day>.
     @discardableResult
     func save(_ record: SessionRecord, in base: URL, group: String = "Stratégie digitale", day: String = "2026-09-21") throws -> URL {

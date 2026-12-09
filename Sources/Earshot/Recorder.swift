@@ -555,10 +555,26 @@ enum SessionStore {
         return r
     }
 
+    /// A name the library can use for a folder. A calendar title comes from whoever sent the invitation: no slash,
+    /// colon or control character, no leading dot (so neither "." nor ".." nor a hidden folder), and short enough
+    /// for the 255-byte limit of a file name.
+    static func safeName(_ name: String) -> String {
+        let dash: Unicode.Scalar = "-"
+        let scalars = name.trimmingCharacters(in: .whitespacesAndNewlines).unicodeScalars.map { scalar -> Unicode.Scalar in
+            scalar.value < 32 || scalar.value == 127 || scalar == "/" || scalar == ":" ? dash : scalar
+        }
+        var safe = String(String.UnicodeScalarView(scalars))
+        while safe.hasPrefix(".") { safe.removeFirst() }
+        safe = String(safe.prefix(120))
+        while safe.utf8.count > 200 { safe.removeLast() }
+        safe = safe.trimmingCharacters(in: .whitespaces)
+        return safe.isEmpty ? "Call" : safe
+    }
+
     /// <base>/<group>/<yyyy-MM-dd>, with " 2", " 3"... for further sessions the same day.
     static func newFolder(base: URL, group: String) -> URL {
         let day = Date().formatted(.iso8601.year().month().day())
-        let parent = base.appending(path: group.replacingOccurrences(of: "/", with: "-"))
+        let parent = base.appending(path: safeName(group))
         var folder = parent.appending(path: day)
         var n = 2
         while FileManager.default.fileExists(atPath: folder.path) { folder = parent.appending(path: "\(day) \(n)"); n += 1 }
