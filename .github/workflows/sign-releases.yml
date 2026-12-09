@@ -6,6 +6,10 @@
 #   cosign verify-blob FILE --bundle FILE.sigstore.json \
 #     --certificate-identity-regexp '^https://github.com/Bouliw/earshot/' \
 #     --certificate-oidc-issuer https://token.actions.githubusercontent.com
+#
+# Releases built since the build provenance was added also carry a FILE.intoto.jsonl. To check that a download was
+# built by this repository's release workflow (GitHub CLI 2.49 or later):
+#   gh attestation verify FILE --repo Bouliw/earshot
 name: Sign releases
 
 on:
@@ -51,7 +55,7 @@ jobs:
             names=$(gh release view "$tag" --json assets --jq '.assets[].name')
             while IFS= read -r name; do
               [ -n "$name" ] || continue
-              case "$name" in *.sigstore.json) continue ;; esac
+              case "$name" in *.sigstore.json|*.intoto.jsonl) continue ;; esac  # the provenance is a signed bundle already
               if grep -qxF "$name.sigstore.json" <<< "$names"; then
                 echo "$tag/$name: already signed"
                 continue

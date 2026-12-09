@@ -1,6 +1,7 @@
 # Builds Earshot.dmg on a Mac when a version tag is pushed, then publishes the release with the DMG attached,
 # so the download link in the README never points to a release without its DMG. The release notes are the
-# message of the annotated tag. Earshot for Windows is then built and checked on Windows (x64 and arm64) and its
+# message of the annotated tag. Each file comes with its build provenance (FILE.intoto.jsonl: the Sigstore bundle
+# actions/attest-build-provenance makes in the job that builds the file). Earshot for Windows is then built and checked on Windows (x64 and arm64) and its
 # two zips are attached to the same release.
 name: Release
 
@@ -16,6 +17,8 @@ jobs:
     runs-on: macos-26
     permissions:
       contents: write  # create the release
+      attestations: write  # build provenance of the DMG
+      id-token: write  # sign the provenance with Sigstore
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -34,18 +37,29 @@ jobs:
           hdiutil attach -quiet -nobrowse -mountpoint "$RUNNER_TEMP/dmg" build/Earshot.dmg
           "$RUNNER_TEMP/dmg/Earshot.app/Contents/MacOS/Earshot" --check
           hdiutil detach -quiet "$RUNNER_TEMP/dmg"
+      - name: Build provenance of the DMG
+        id: provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
+        with:
+          subject-path: build/Earshot.dmg
       - name: Publish the release with the DMG
         env:
           GH_TOKEN: ${{ github.token }}
+          PROVENANCE: ${{ steps.provenance.outputs.bundle-path }}
         run: |
+          cp "$PROVENANCE" build/Earshot.dmg.intoto.jsonl
           git fetch --depth=1 origin "+refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
           git tag -l --format='%(contents)' "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
-          gh release create "$GITHUB_REF_NAME" build/Earshot.dmg --title "Earshot ${GITHUB_REF_NAME#v}" \
+          gh release create "$GITHUB_REF_NAME" build/Earshot.dmg build/Earshot.dmg.intoto.jsonl --title "Earshot ${GITHUB_REF_NAME#v}" \
             --notes-file "$RUNNER_TEMP/notes.md" --latest --repo "$GITHUB_REPOSITORY"
 
   # Earshot for Windows: the same build and checks as every push (windows.yml), once the release exists.
   windows:
     needs: dmg
+    permissions:
+      contents: read
+      attestations: write  # build provenance of the zips, made where they are built
+      id-token: write
     uses: ./.github/workflows/windows.yml
 
   windows-assets:
@@ -70,7 +84,9 @@ jobs:
       - name: Attach the Windows zips to the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$GITHUB_REF_NAME" dist/Earshot-Windows-x64.zip dist/Earshot-Windows-arm64.zip --repo "$GITHUB_REPOSITORY"
+        run: |
+          gh release upload "$GITHUB_REF_NAME" dist/Earshot-Windows-x64.zip dist/Earshot-Windows-arm64.zip \
+            dist/Earshot-Windows-x64.zip.intoto.jsonl dist/Earshot-Windows-arm64.zip.intoto.jsonl --repo "$GITHUB_REPOSITORY"
 
   # Signs the DMG and the two zips with Sigstore once they are all attached.
   sign:
