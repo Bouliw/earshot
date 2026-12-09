@@ -8,6 +8,16 @@ public sealed class SummaryTests
     static Segment S(string text, string? speaker = "Speaker 1") => new(0, 1, text, speaker);
 
     [Fact]
+    public void NotesTheModelCouldNotMergeAreAllKept()
+    {
+        var a = new CallNotes { Overview = "First part.", Points = new() { "Budget agreed for the pilot", "Shared drive cleaned up" } };
+        var b = new CallNotes { Overview = "Second part.", Points = new() { "Hiring plan moved to March" } };
+        var c = Summary.Combine(new[] { a, b });
+        Assert.Equal("First part. Second part.", c.Overview);
+        Assert.Equal(new[] { "Budget agreed for the pilot", "Hiring plan moved to March", "Shared drive cleaned up" }, c.Points);
+    }
+
+    [Fact]
     public void TheSummaryIsWrittenInTheLanguageOfTheCall()
     {
         Assert.Equal("fr", Summary.Language(new[] { S("Bon, on part sur une sortie lundi et je relis les notes cet après-midi.") }));

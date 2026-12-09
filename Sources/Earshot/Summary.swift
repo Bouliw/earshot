@@ -186,6 +186,27 @@ enum Summary {
     }
 
     /// Two lines saying mostly the same thing (most of the shorter one's words are in the other).
+    /// The notes of several blocks put together without the model, when it could not merge them: items are taken
+    /// from each block in turn, so the lists cut to length later still cover the whole call.
+    static func combine(_ notes: [CallNotes]) -> CallNotes {
+        func interleave(_ lists: [[String]]) -> [String] {
+            var out: [String] = []
+            for i in 0..<(lists.map(\.count).max() ?? 0) {
+                for list in lists where i < list.count {
+                    let item = list[i]
+                    if !out.contains(where: { similar($0, item) }) { out.append(item) }
+                }
+            }
+            return out
+        }
+        var combined = CallNotes()
+        combined.overview = notes.map(\.overview).filter { !$0.isEmpty }.joined(separator: " ")
+        combined.points = interleave(notes.map(\.points))
+        combined.decisions = interleave(notes.map(\.decisions))
+        combined.actions = interleave(notes.map(\.actions))
+        return combined
+    }
+
     static func similar(_ a: String, _ b: String) -> Bool {
         func words(_ s: String) -> Set<String> { Set(s.lowercased().split(whereSeparator: { !$0.isLetter }).map(String.init).filter { $0.count > 3 }) }
         let x = words(a), y = words(b)
@@ -246,7 +267,7 @@ enum CallSummarizer {
                 guard !batch.isEmpty else { return }
                 if batch.count == 1 { merged.append(batch[0]) }
                 else if case let .notes(n)? = await ask(Summary.mergePrompt(title: record.title, notes: batch, language: language), language: language), !n.isEmpty { merged.append(n) }
-                else { merged.append(contentsOf: batch.prefix(1)) }
+                else { merged.append(Summary.combine(batch)) }  // every block keeps its place
                 batch = []
             }
             for n in notes {
@@ -255,7 +276,7 @@ enum CallSummarizer {
                 batch.append(n)
             }
             try await mergeBatch()
-            if merged.count >= notes.count { notes = Array(merged.prefix(1)); break }
+            if merged.count >= notes.count { notes = [Summary.combine(merged)]; break }
             notes = merged
         }
         progress(1)

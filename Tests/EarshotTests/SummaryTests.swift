@@ -3,6 +3,18 @@ import Testing
 @testable import Earshot
 
 @Suite struct SummaryTests {
+    /// When the model cannot merge the notes of several blocks, none of them is dropped.
+    @Test func notesTheModelCouldNotMergeAreAllKept() {
+        var a = CallNotes(), b = CallNotes()
+        a.overview = "First part."
+        a.points = ["Budget agreed for the pilot", "Shared drive cleaned up"]
+        b.overview = "Second part."
+        b.points = ["Hiring plan moved to March"]
+        let c = Summary.combine([a, b])
+        #expect(c.overview == "First part. Second part.")
+        #expect(c.points == ["Budget agreed for the pilot", "Hiring plan moved to March", "Shared drive cleaned up"])
+    }
+
     func segment(_ text: String, _ speaker: String? = "Speaker 1") -> Segment { Segment(start: 0, end: 1, speaker: speaker, text: text) }
 
     @Test func theSummaryIsWrittenInTheLanguageOfTheCall() {

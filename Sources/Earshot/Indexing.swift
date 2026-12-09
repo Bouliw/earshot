@@ -87,6 +87,11 @@ final class DocIndexer {
                 state = .failed(String(localized: "doc-indexer was not found. Choose its extract_texts.py above."))
                 break
             }
+            // A script found by looking around is kept from its first run, with indexing turned on: one that appears
+            // later in another of those folders is never run in its place.
+            if (UserDefaults.standard.string(forKey: Pref.indexer) ?? "").isEmpty {
+                UserDefaults.standard.set(script.path, forKey: Pref.indexer)
+            }
             state = .running
             state = await Self.run(script: script, folder: Self.folder)
         }
