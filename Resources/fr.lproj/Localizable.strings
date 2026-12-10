@@ -18,6 +18,8 @@
 "Quit Earshot (⌘Q)" = "Quitter Earshot (⌘Q)";
 "Finishing…" = "Finalisation…";
 "Recording · %@" = "Enregistrement · %@";
+"Waiting for %@ to come back" = "En attente du retour de %@";
+"Nothing is recorded until it plays sound again. The session ends if it is not back within 3 minutes." = "Rien n'est enregistré tant qu'elle ne rejoue pas de son. La session s'arrête si elle n'est pas revenue d'ici 3 minutes.";
 "Show transcript" = "Voir la transcription";
 "Stop" = "Arrêter";
 "until %@" = "jusqu'à %@";
