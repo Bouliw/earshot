@@ -24,6 +24,7 @@ enum Pref {
     /// Not in Settings: keeps each session's two hidden tracks (.app.pcm, .mic.pcm) once the transcript is done, to
     /// look into how the microphone was cleaned (`defaults write io.github.bouliw.Earshot keepTracks -bool true`).
     static let keepTracks = "keepTracks"
+    static let cleanUp = "keepOnlyTranscript"  // after two weeks, the audio and the summary go to the Trash (off unless turned on)
     static let defaultFolder = FileManager.default.homeDirectoryForCurrentUser.appending(path: "Documents/Earshot").path
 
     /// Every folder sessions are saved to: the "Save to" folder, and the calls folder when it is another one.

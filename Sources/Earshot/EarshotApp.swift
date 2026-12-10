@@ -110,6 +110,7 @@ final class AppState {
             reloadLibrary()
             DocIndexer.shared.schedule()
             if let record = SessionStore.load(folder) { recorder.refresh(record) }
+            cleanUpOldSessions()
         }
         if demo { Demo.fill(self) } else {
             Task { [updates] in await updates.run() }
@@ -125,7 +126,16 @@ final class AppState {
                     queue.add(f, kind: .voices, title: r.title)
                 }
             }
+            cleanUpOldSessions()
         }
+    }
+
+    /// "Keep only the transcript after two weeks", when it is on: at launch, after each transcript and when it is
+    /// turned on. Never during a recording, and never on a session the queue still works on.
+    func cleanUpOldSessions() {
+        guard !demo, UserDefaults.standard.bool(forKey: Pref.cleanUp), !recorder.isActive else { return }
+        let queue = queue
+        if SessionCleanup.run(bases: Pref.sessionFolders(), busy: { queue.status(of: $0) != nil }) > 0 { reloadLibrary() }
     }
 
     func reloadLibrary() {

@@ -18,6 +18,7 @@ struct SettingsView: View {
     @AppStorage(Pref.indexer) private var indexer = ""
     @AppStorage(Pref.indexFolder) private var indexFolder = ""
     @AppStorage(Pref.checkUpdates) private var checkUpdates = true
+    @AppStorage(Pref.cleanUp) private var cleanUp = false
     @ViewState private var trusted = TeamsCaptions.isTrusted
     @ViewState private var openAtLogin = SMAppService.mainApp.status == .enabled
     private let models = WhisperModel.installed()
@@ -133,6 +134,11 @@ struct SettingsView: View {
                         Button("Choose…", action: chooseCalls)
                     }
                 }
+                Toggle(isOn: $cleanUp) {
+                    Text("Keep only the transcript after two weeks")
+                    Text("The audio and the summary of older sessions go to the Trash. Sessions waiting or not transcribed keep everything.")
+                }
+                .onChange(of: cleanUp) { _, on in if on { state.cleanUpOldSessions() } }
             } header: {
                 Text("Sessions")
             } footer: {

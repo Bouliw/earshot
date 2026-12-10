@@ -19,6 +19,8 @@
 "Finishing…" = "Finalisation…";
 "Recording · %@" = "Enregistrement · %@";
 "Waiting for %@ to come back" = "En attente du retour de %@";
+"Keep only the transcript after two weeks" = "Ne garder que la transcription après deux semaines";
+"The audio and the summary of older sessions go to the Trash. Sessions waiting or not transcribed keep everything." = "L'audio et le résumé des sessions plus anciennes partent à la Corbeille. Les sessions en attente ou non transcrites gardent tout.";
 "Nothing is recorded until it plays sound again. The session ends if it is not back within 3 minutes." = "Rien n'est enregistré tant qu'elle ne rejoue pas de son. La session s'arrête si elle n'est pas revenue d'ici 3 minutes.";
 "Show transcript" = "Voir la transcription";
 "Stop" = "Arrêter";
