@@ -110,6 +110,7 @@ final class AppState {
             reloadLibrary()
             DocIndexer.shared.schedule()
             if let record = SessionStore.load(folder) { recorder.refresh(record) }
+            cleanUpOldSessions()
         }
         if demo { Demo.fill(self) } else {
             Task { [updates] in await updates.run() }
@@ -125,7 +126,17 @@ final class AppState {
                     queue.add(f, kind: .voices, title: r.title)
                 }
             }
+            cleanUpOldSessions()
         }
+    }
+
+    /// "Keep only the transcript of old sessions", when it is on: at launch, after each transcript and when it is
+    /// turned on or its delay changes. Never during a recording, and never on a session the queue still works on.
+    func cleanUpOldSessions() {
+        guard !demo, UserDefaults.standard.bool(forKey: Pref.cleanUp), !recorder.isActive else { return }
+        let queue = queue
+        let count = SessionCleanup.run(bases: Pref.sessionFolders(), after: SessionCleanup.delay(), busy: { queue.status(of: $0) != nil })
+        if count > 0 { reloadLibrary() }
     }
 
     func reloadLibrary() {

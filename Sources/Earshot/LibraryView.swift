@@ -185,8 +185,10 @@ private struct SessionDetail: View {
                     if let summary = Summary.load(record.folder) {
                         Button("Summary (.txt)") { export("txt", .plainText, text: summary) }
                     }
-                    Divider()
-                    Button("Audio (.m4a)") { export("m4a", .mpeg4Audio) }
+                    if hasAudio {
+                        Divider()
+                        Button("Audio (.m4a)") { export("m4a", .mpeg4Audio) }
+                    }
                 } label: {
                     Label("Export", systemImage: "square.and.arrow.up")
                 }
