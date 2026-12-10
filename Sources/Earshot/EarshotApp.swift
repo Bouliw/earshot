@@ -130,12 +130,13 @@ final class AppState {
         }
     }
 
-    /// "Keep only the transcript after two weeks", when it is on: at launch, after each transcript and when it is
-    /// turned on. Never during a recording, and never on a session the queue still works on.
+    /// "Keep only the transcript of old sessions", when it is on: at launch, after each transcript and when it is
+    /// turned on or its delay changes. Never during a recording, and never on a session the queue still works on.
     func cleanUpOldSessions() {
         guard !demo, UserDefaults.standard.bool(forKey: Pref.cleanUp), !recorder.isActive else { return }
         let queue = queue
-        if SessionCleanup.run(bases: Pref.sessionFolders(), busy: { queue.status(of: $0) != nil }) > 0 { reloadLibrary() }
+        let count = SessionCleanup.run(bases: Pref.sessionFolders(), after: SessionCleanup.delay(), busy: { queue.status(of: $0) != nil })
+        if count > 0 { reloadLibrary() }
     }
 
     func reloadLibrary() {
