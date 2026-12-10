@@ -96,6 +96,12 @@ final class Recorder {
     private var appTrack: RawTrack?
     private var micTrack: RawTrack?
     private var watchdog: Timer?
+    /// Where the app's sound goes: kept to tap the app again if it quits and comes back during the call.
+    private var tapHandler: (([Float]) -> Void)?
+    /// Since when the app has been gone during the call (relaunched to get a permission, updated, crashed), if it is.
+    private(set) var away: Date?
+    /// Where the session ends when the app did not come back: when it left.
+    private var endedAt: Date?
     private var lastSound = Date()
     /// Recording a class from the calendar: breaks can be long and silent, so only the end of the class stops it.
     private var isClass = false
@@ -145,6 +151,8 @@ final class Recorder {
         preview = ""
         timeline = SpeakerTimeline()
         lastSound = Date()
+        away = nil
+        endedAt = nil
         self.folder = folder
         record = SessionRecord(title: title, appName: app.name, bundleID: app.bundleID, startedAt: startedAt, duration: 0, segments: [])
 
@@ -167,7 +175,7 @@ final class Recorder {
                 micTrack = try RawTrack(folder.appending(path: SessionStore.micTrackName))
             }
             let audio = audioTrack, appOnly = appTrack, micOnly = micTrack, sink = subtitleSink, live = appSlot, liveMic = micSlot, mixer = mix
-            tap = try AudioTap(processes: app.processes, everything: app.playsThroughSystem) { samples in
+            let handler: ([Float]) -> Void = { samples in
                 live.append(samples)
                 meter.append(samples)
                 sink.append(samples)
@@ -181,6 +189,8 @@ final class Recorder {
                     audio?.append(samples)
                 }
             }
+            tapHandler = handler
+            tap = try AudioTap(processes: app.processes, everything: app.playsThroughSystem, onSamples: handler)
             if mixer != nil { try openMicrophone() }
         } catch {
             self.error = error.localizedDescription
@@ -197,6 +207,9 @@ final class Recorder {
 
     func stop() {
         guard state == .recording else { return }
+        // Stopped while waiting for the app: nothing was recorded since it left, so the session ends there.
+        if let away { endedAt = away }
+        away = nil
         state = .finishing
         tap?.stop()
         tap = nil
@@ -384,13 +397,23 @@ final class Recorder {
         }
     }
 
-    /// Stops when the app quits, or when it has been silent for a while: for a class, once its calendar event
-    /// is over (Teams keeps its audio running for the whole call, so a break does not count as silence);
+    /// Stops when the app is done with sound, or when it has been silent for a while: for a class, once its calendar
+    /// event is over (Teams keeps its audio running for the whole call, so a break does not count as silence);
     /// for a call, as soon as the app goes quiet, which is when the other side hangs up. Not while the user is still
     /// talking into the microphone, though: the app can fall silent mid-call (a Phone call moving to a system service).
+    /// An app that quits mid-call (relaunched to get a permission, updated, crashed) gets `rejoinGrace` to play
+    /// sound again, and the session carries on.
     private func check() {
         guard state == .recording, let app else { return }
-        guard let fresh = app.refreshed() else { stop(); return }
+        if let away {
+            if let back = app.returned() { resume(with: back) } else if Self.gaveUp(waitingSince: away, now: Date()) { stop() }
+            return
+        }
+        guard let fresh = app.refreshed() else {
+            // Still running but done with sound: the call is over. Quit: it may be back in a moment.
+            if app.isRunning { stop() } else { pause() }
+            return
+        }
         if fresh.processes != self.app?.processes { tap?.update(processes: fresh.processes); self.app = fresh }
         if fresh.isPlaying { lastSound = Date() }
         if let mixer, Date().timeIntervalSince(mixer.lastVoice) < 10 { lastSound = Date() }
@@ -401,11 +424,64 @@ final class Recorder {
         if state == .recording, mode == .afterCall { save() }
     }
 
+    /// How long an app that quit mid-call has to play sound again before the session ends.
+    nonisolated static let rejoinGrace: TimeInterval = 180
+
+    nonisolated static func gaveUp(waitingSince away: Date, now: Date) -> Bool { now.timeIntervalSince(away) > rejoinGrace }
+
+    /// Silence that puts a track back on the clock after the app was gone: none for the few hundred
+    /// milliseconds a track always trails by.
+    nonisolated static func silenceToCatchUp(written: Int, elapsed: TimeInterval, rate: Int = 16_000) -> Int {
+        let behind = Int(elapsed * Double(rate)) - written
+        return behind > rate ? behind : 0
+    }
+
+    /// The app quit mid-call: nothing is recorded until it is back (`check` waits for it), not even the microphone.
+    private func pause() {
+        tap?.stop()
+        tap = nil
+        captions?.stop()
+        captions = nil
+        level = 0
+        away = Date()
+        save()
+    }
+
+    /// The app plays sound again, often as a new process: the same session goes on. The time it was gone becomes
+    /// silence, so the transcript times and the speaker names stay right.
+    private func resume(with back: AudioApp) {
+        guard let tapHandler else { stop(); return }
+        if let audioTrack {
+            let gap = Self.silenceToCatchUp(written: audioTrack.count, elapsed: elapsed)
+            if gap > 0 {
+                let silence = [Float](repeating: 0, count: gap)
+                for track in [audioTrack, appTrack, micTrack] { track?.append(silence) }
+            }
+        }
+        do {
+            tap = try AudioTap(processes: back.processes, everything: back.playsThroughSystem, onSamples: tapHandler)
+        } catch {
+            self.error = error.localizedDescription
+            stop()
+            return
+        }
+        app = back
+        away = nil
+        lastSound = Date()
+        // Live text picks up from here; what the transcribers still held is written first.
+        if mode == .live, let model = WhisperModel.preferred(UserDefaults.standard.string(forKey: Pref.model) ?? "") {
+            flushLive {}
+            startLive(model: model.url, at: elapsed)
+        }
+        if TeamsCaptions.handles(back.bundleID) { startCaptions(pid: back.pid) }
+        save()
+    }
+
     /// Written after every new line, so a crash loses at most a few seconds of text.
     private func save() {
         guard var record, let folder else { return }
         record.segments = segments
-        record.duration = elapsed
+        record.duration = (endedAt ?? Date()).timeIntervalSince(startedAt)
         if !timeline.marks.isEmpty { record.names = timeline.marks }
         self.record = record
         SessionStore.write(record, to: folder)
@@ -423,6 +499,7 @@ final class Recorder {
         appTrack = nil
         micTrack = nil
         watchdog?.invalidate(); watchdog = nil
+        tapHandler = nil
         state = .idle
         preview = ""
         level = 0

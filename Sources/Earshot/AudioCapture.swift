@@ -99,6 +99,15 @@ struct AudioApp: Identifiable, Hashable {
 
     /// Fresh state of this app (nil once it has quit or released all its audio).
     func refreshed() -> AudioApp? { AudioApp.all().first { $0.pid == pid } }
+
+    /// Still running, as opposed to quit (it may have released its audio).
+    var isRunning: Bool { NSRunningApplication(processIdentifier: pid).map { !$0.isTerminated } ?? false }
+
+    /// The same app playing sound again after it quit: relaunched, it is a new process.
+    func returned() -> AudioApp? {
+        guard !bundleID.isEmpty else { return nil }
+        return AudioApp.all().first { $0.bundleID == bundleID && $0.isPlaying }
+    }
 }
 
 // MARK: - Per-app capture
@@ -356,6 +365,11 @@ final class MicMix {
 final class RawTrack {
     let url: URL
     private let handle: FileHandle
+    private let lock = NSLock()
+    private var written = 0
+
+    /// Samples written so far.
+    var count: Int { lock.lock(); defer { lock.unlock() }; return written }
 
     init(_ url: URL) throws {
         FileManager.default.createFile(atPath: url.path, contents: nil)
@@ -369,6 +383,7 @@ final class RawTrack {
         guard !samples.isEmpty else { return }
         let pcm = samples.map { Int16(clamping: Int(($0 * 32_767).rounded())) }
         pcm.withUnsafeBytes { try? handle.write(contentsOf: Data($0)) }
+        lock.lock(); written += samples.count; lock.unlock()
     }
 
     func close() { try? handle.close() }

@@ -392,6 +392,10 @@ private struct RecordingCard: View {
                             if rec.state == .finishing {
                                 ProgressView().controlSize(.mini)
                                 Text("Finishing…")
+                            } else if rec.away != nil {
+                                Image(systemName: "pause.circle.fill")
+                                Text("Waiting for \(rec.app?.name ?? "") to come back")
+                                    .help("Nothing is recorded until it plays sound again. The session ends if it is not back within 3 minutes.")
                             } else {
                                 PulsingDot()
                                 Text("Recording · \(rec.elapsed.clock)").monospacedDigit()
