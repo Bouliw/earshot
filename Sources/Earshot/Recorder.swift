@@ -295,8 +295,11 @@ final class Recorder {
                 onQueued(folder, .transcribe, record.title)
             } else if voices, segments.contains(where: { $0.mic != true }) {
                 onQueued(folder, .voices, record.title)
-            } else if UserDefaults.standard.object(forKey: Pref.summarize) as? Bool ?? true, !segments.isEmpty {
-                onQueued(folder, .summary, record.title)
+            } else {
+                if !segments.isEmpty { SessionStore.dropTracks(of: record, in: folder) }
+                if UserDefaults.standard.object(forKey: Pref.summarize) as? Bool ?? true, !segments.isEmpty {
+                    onQueued(folder, .summary, record.title)
+                }
             }
             onFinished(record)
         }
@@ -624,6 +627,13 @@ enum SessionStore {
         try? FileManager.default.removeItem(at: audio)
         try AudioFile.write(samples, to: audio)
         try FileManager.default.removeItem(at: raw)
+    }
+
+    /// The app and the microphone kept apart only serve until the transcript is done: they go then, whether or not
+    /// the voices could be told apart. A session waiting or not transcribed keeps them, to try again.
+    static func dropTracks(of record: SessionRecord, in folder: URL, keep: Bool = UserDefaults.standard.bool(forKey: Pref.keepTracks)) {
+        guard !keep, record.status == nil else { return }
+        for name in [appTrackName, micTrackName] { try? FileManager.default.removeItem(at: folder.appending(path: name)) }
     }
 
     static func load(_ folder: URL) -> SessionRecord? {
