@@ -123,11 +123,7 @@ final class TranscriptionQueue {
             if job.kind != .summary {
                 record.status = nil
                 record.failure = nil
-                // The separate tracks only served to tell the user's voice from the call's.
-                if !defaults.bool(forKey: Pref.keepTracks) {
-                    try? FileManager.default.removeItem(at: appTrack)
-                    try? FileManager.default.removeItem(at: micTrack)
-                }
+                SessionStore.dropTracks(of: record, in: job.folder)
                 SessionStore.write(record, to: job.folder)
                 onFinished(job.folder)  // the transcript shows now, while its summary is written
             }
@@ -143,6 +139,7 @@ final class TranscriptionQueue {
                 record.failure = error.localizedDescription
             }
         }
+        SessionStore.dropTracks(of: record, in: job.folder)
         SessionStore.write(record, to: job.folder)
     }
 

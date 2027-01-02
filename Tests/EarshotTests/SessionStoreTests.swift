@@ -110,4 +110,22 @@ import Testing
             #expect(SessionStore.loadAll(bases: [classes, calls]).count == 2)
         }
     }
+
+    @Test func theSeparateTracksGoOnceTheTranscriptIsDoneAndStayWhileItIsNot() throws {
+        try withTempFolder { folder in
+            let tracks = [SessionStore.appTrackName, SessionStore.micTrackName].map { folder.appending(path: $0) }
+            func left(_ status: SessionRecord.Status?, keep: Bool = false) throws -> Int {
+                for url in tracks { try Data([0, 0]).write(to: url) }
+                var record = sampleRecord()
+                record.status = status
+                SessionStore.dropTracks(of: record, in: folder, keep: keep)
+                return tracks.filter { FileManager.default.fileExists(atPath: $0.path) }.count
+            }
+            let done = try left(nil), waiting = try left(.pending), failed = try left(.failed), asked = try left(nil, keep: true)
+            #expect(done == 0)
+            #expect(waiting == 2)
+            #expect(failed == 2)
+            #expect(asked == 2)
+        }
+    }
 }
